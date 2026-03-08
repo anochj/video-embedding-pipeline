@@ -1,14 +1,23 @@
 from pathlib import Path
-from src.frame_extraction import extract_scene_frames
+from src.indexer import index_video
+
+VIDEO_EXTENSIONS = {".mp4", ".avi", ".mkv", ".mov", ".webm"}
 
 def main():
-    current_directory = Path('./test-videos')
-
-    for file_path in current_directory.iterdir():
-        if file_path.is_file():
-            print(f"Processing file: {file_path.name}")
-            frames = extract_scene_frames(str(file_path))
-            print(f"Extracted {len(frames)} frames from {file_path.name}")
+    test_videos_dir = Path("test-videos")
+    
+    video_files = [
+        f for f in test_videos_dir.iterdir()
+        if f.is_file() and f.suffix.lower() in VIDEO_EXTENSIONS
+    ]
+    
+    print(f"Found {len(video_files)} video files in {test_videos_dir}")
+    
+    for video_path in video_files:
+        title = video_path.name
+        print(f"Indexing: {title}")
+        index_video(str(video_path), title=title, url="")
+        print(f"Successfully indexed: {title}")
 
 if __name__ == "__main__":
     main()

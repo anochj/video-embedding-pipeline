@@ -21,6 +21,7 @@ tokenizer: Any = open_clip.get_tokenizer(MODEL_NAME)
 model = model.to(device)
 model.eval()
 
+CLIP_EMBEDDING_DIM = model.text_projection.shape[1]
 
 def embed_text(text: str) -> torch.Tensor:
     tokens = tokenizer([text]).to(device)
