@@ -1,5 +1,5 @@
 from qdrant_client import QdrantClient, models
-from embedding import CLIP_EMBEDDING_DIM
+from src.embedding import CLIP_EMBEDDING_DIM
 
 VIDEO_COLLECTION = "videos"
 SCENE_COLLECTION = "scenes"

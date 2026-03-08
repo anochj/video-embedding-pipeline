@@ -1,5 +1,5 @@
 from pathlib import Path
-from src.indexer import index_video
+from src.indexer import index_video, query_video
 
 VIDEO_EXTENSIONS = {".mp4", ".avi", ".mkv", ".mov", ".webm"}
 
@@ -18,6 +18,19 @@ def main():
         print(f"Indexing: {title}")
         index_video(str(video_path), title=title, url="")
         print(f"Successfully indexed: {title}")
+
+    print("\n\n\n\n\n\n\n\n\n")
+    while True:
+        query = input("Enter a search query (or 'exit' to quit): ")
+        if query.lower() == "exit":
+            break
+
+        results = query_video(query=query, top_k=1)
+        if results:
+            print(f"Found: {results[0]['title']}")
+        else:
+            print("No results found")
+        print("##############################")
 
 if __name__ == "__main__":
     main()

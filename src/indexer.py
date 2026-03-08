@@ -52,3 +52,69 @@ def index_video(file_path: str, title: str, url: str):
         collection_name=SCENE_COLLECTION,
         points=points
     )
+
+def query_video(
+    query: str | None = None,
+    images: list[Image.Image] | None = None,
+    negative_query: str | None = None,
+    top_k: int = 5
+):
+    positive_embeddings = []
+    negative_embeddings = []
+
+    if query:
+        query_embedding = embed_text(query)[0].tolist()
+        positive_embeddings.append(query_embedding)
+
+    if images:
+        image_embeddings = embed_images(images).tolist()
+        positive_embeddings.extend(image_embeddings)
+
+    if negative_query:
+        negative_embedding = embed_text(negative_query)[0].tolist()
+        negative_embeddings.append(negative_embedding)
+
+    if not positive_embeddings:
+        raise ValueError("At least one of query or images must be provided")
+
+    result = client.query_points(
+        collection_name=SCENE_COLLECTION,
+        query=models.RecommendQuery(recommend=models.RecommendInput(
+            positive=positive_embeddings,
+            negative=negative_embeddings
+        )),
+        limit=top_k
+    )
+
+    # Extract unique video IDs from scene results
+    video_ids = list({
+        point.payload["video_id"]
+        for point in result.points
+        if point.payload is not None
+    })
+
+    # Fetch video details from videos collection
+    videos = client.retrieve(
+        collection_name=VIDEO_COLLECTION,
+        ids=video_ids
+    )
+
+    # Create a map of video_id to video details
+    video_map = {video.id: video.payload for video in videos}
+
+    # Map scene results to video details
+    results = []
+    for point in result.points:
+        if point.payload is None:
+            continue
+        video_id = point.payload["video_id"]
+        video_payload = video_map.get(video_id) or {}
+        results.append({
+            "video_id": video_id,
+            "scene_index": point.payload["scene_index"],
+            "score": point.score,
+            "title": video_payload.get("title"),
+            "url": video_payload.get("url"),
+        })
+
+    return results
