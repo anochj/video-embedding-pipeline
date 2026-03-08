@@ -9,7 +9,7 @@ def get_start_end_frames(scene: tuple[FrameTimecode, FrameTimecode]) -> tuple[in
     return int(start_frame), int(end_frame)
 
 def extract_scene_frames(video_path: str) -> list[np.ndarray]:
-    scene_list = detect(video_path, AdaptiveDetector())
+    scene_list = detect(video_path, AdaptiveDetector(), show_progress=True)
 
     cap = cv.VideoCapture(video_path)
     frame_count = int(cap.get(cv.CAP_PROP_FRAME_COUNT))
@@ -27,6 +27,7 @@ def extract_scene_frames(video_path: str) -> list[np.ndarray]:
 
     for i in range(start_frame, frame_count):
         success, frame = cap.read()
+        # print(f"Processing frame {i}/{frame_count} for scene {current_scene[0]} - {current_scene[1]} for path {video_path}")
 
         if not success:
             continue
