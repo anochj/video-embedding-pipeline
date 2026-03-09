@@ -21,15 +21,26 @@ def main():
 
     print("\n\n\n\n\n\n\n\n\n")
     while True:
-        query = input("Enter a search query (or 'exit' to quit): ")
+        query = input("Enter a search query (or 'exit' to quit): ").strip()
+
         if query.lower() == "exit":
             break
 
-        results = query_video(query=query, top_k=1)
-        if results:
-            print(f"Found: {results[0]['title']}")
-        else:
+        results = query_video(query=query, top_k=5)
+
+        if not results:
             print("No results found")
+            print("##############################")
+            continue
+
+        for i, r in enumerate(results[:1], 1):
+            print(f"{i}. {r.get('title')}")
+            print(f"   video_id: {r.get('video_id')}")
+            print(f"   scene_index: {r.get('scene_index')}")
+            print(f"   score: {r.get('score'):.3f}")
+            print(f"   url: {r.get('url')}")
+            print()
+
         print("##############################")
 
 if __name__ == "__main__":

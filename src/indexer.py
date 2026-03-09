@@ -6,6 +6,9 @@ from src.frame_extraction import extract_scene_frames
 from src.embedding import embed_images, embed_text
 from src.qdrant import client, VIDEO_COLLECTION, SCENE_COLLECTION
 
+SCENE_WEIGHT = 0.75
+TITLE_WEIGHT = 0.25
+
 def embed_video(file_path: str, title: str, url: str):
     video_path = Path(file_path)
 
@@ -53,11 +56,35 @@ def index_video(file_path: str, title: str, url: str):
         points=points
     )
 
+def _normalize_results(points):
+    if not points:
+        return {}
+
+    scores = [p.score for p in points if p.score is not None]
+    if not scores:
+        return {}
+
+    min_score = min(scores)
+    max_score = max(scores)
+
+    if max_score == min_score:
+        return {
+            str(point.id): 1.0
+            for point in points
+        }
+
+    return {
+        str(point.id): (point.score - min_score) / (max_score - min_score)
+        for point in points
+    }
+
 def query_video(
     query: str | None = None,
     images: list[Image.Image] | None = None,
     negative_query: str | None = None,
-    top_k: int = 5
+    top_k: int = 5,
+    scene_k: int = 20,
+    video_k: int = 20,
 ):
     positive_embeddings = []
     negative_embeddings = []
@@ -77,44 +104,67 @@ def query_video(
     if not positive_embeddings:
         raise ValueError("At least one of query or images must be provided")
 
-    result = client.query_points(
-        collection_name=SCENE_COLLECTION,
-        query=models.RecommendQuery(recommend=models.RecommendInput(
+    recommend_query = models.RecommendQuery(
+        recommend=models.RecommendInput(
             positive=positive_embeddings,
-            negative=negative_embeddings
-        )),
-        limit=top_k
+            negative=negative_embeddings,
+        )
     )
 
-    # Extract unique video IDs from scene results
-    video_ids = list({
-        point.payload["video_id"]
-        for point in result.points
-        if point.payload is not None
-    })
+    scene_result = client.query_points(
+        collection_name=SCENE_COLLECTION,
+        query=recommend_query,
+        limit=scene_k,
+        with_payload=True,
+    )
 
-    # Fetch video details from videos collection
-    videos = client.retrieve(
+    video_result = client.query_points(
         collection_name=VIDEO_COLLECTION,
-        ids=video_ids
+        query=recommend_query,
+        limit=video_k,
+        with_payload=True,
     )
 
-    # Create a map of video_id to video details
-    video_map = {video.id: video.payload for video in videos}
+    scene_score_map = _normalize_results(scene_result.points)
+    video_score_map = _normalize_results(video_result.points)
 
-    # Map scene results to video details
-    results = []
-    for point in result.points:
-        if point.payload is None:
+    video_payload_map = {}
+    video_title_score_map = {}
+
+    for point in video_result.points:
+        video_id = str(point.id)
+        video_payload_map[video_id] = point.payload or {}
+        video_title_score_map[video_id] = video_score_map.get(video_id, 0.0)
+
+    fused_scene_results = []
+
+    for point in scene_result.points:
+        payload = point.payload or {}
+        video_id = str(payload.get("video_id", ""))
+
+        if not video_id:
             continue
-        video_id = point.payload["video_id"]
-        video_payload = video_map.get(video_id) or {}
-        results.append({
+
+        scene_id = str(point.id)
+        scene_score = scene_score_map.get(scene_id, 0.0)
+        title_score = video_title_score_map.get(video_id, 0.0)
+
+        fused_score = (
+            SCENE_WEIGHT * scene_score +
+            TITLE_WEIGHT * title_score
+        )
+
+        fused_scene_results.append({
+            "scene_id": scene_id,
             "video_id": video_id,
-            "scene_index": point.payload["scene_index"],
-            "score": point.score,
-            "title": video_payload.get("title"),
-            "url": video_payload.get("url"),
+            "scene_index": payload.get("scene_index"),
+            "scene_score": scene_score,
+            "title_score": title_score,
+            "score": fused_score,
+            "title": video_payload_map.get(video_id, {}).get("title"),
+            "url": video_payload_map.get(video_id, {}).get("url"),
         })
 
-    return results
+    fused_scene_results.sort(key=lambda x: x["score"], reverse=True)
+
+    return fused_scene_results[:top_k]
