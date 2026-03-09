@@ -9,6 +9,9 @@ wheels/
 # Virtual environments
 .venv
 
+# Ds
+.DS_Store
+
 # Generated
 scenes/
 model_cache/
