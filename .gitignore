@@ -12,3 +12,4 @@ wheels/
 # Generated
 scenes/
 model_cache/
+test-videos/**
